@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>구도캠 · PoseCam</title>
+  <style>
+    :root {
+      --bg: #0b0b0e;
+      --panel: rgba(18, 18, 24, 0.72);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f7f7fa;
+      --muted: rgba(247, 247, 250, 0.65);
+      --accent: #ff5a79;
+      --accent-soft: rgba(255, 90, 121, 0.22);
+      --safe-top: env(safe-area-inset-top, 12px);
+      --safe-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #000;
+    }
+
+    /* Live Camera */
+    #video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #111;
+    }
+
+    #video.mirrored {
+      transform: scaleX(-1);
+    }
+
+    /* Reference Overlay Layer */
+    #overlay-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      touch-action: none;
+      pointer-events: auto;
+    }
+
+    #overlay-wrap.locked {
+      pointer-events: none;
+    }
+
+    #overlay-img, #overlay-svg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      max-width: none;
+      transform-origin: center center;
+      opacity: 0.38;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    #overlay-img {
+      max-height: 92%;
+      max-width: 92%;
+      object-fit: contain;
+      display: none;
+    }
+
+    #overlay-svg {
+      width: 82%;
+      height: 82%;
+      display: none;
+    }
+
+    /* 3x3 Rule of Thirds Grid */
+    #grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.55;
+      transition: opacity 0.2s;
+    }
+
+    #grid.hidden {
+      opacity: 0;
+    }
+
+    .grid-line {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.35);
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+    }
+
+    .grid-v1 { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+    .grid-v2 { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+    .grid-h1 { top: 33.333%; left: 0; right: 0; height: 1px; }
+    .grid-h2 { top: 66.666%; left: 0; right: 0; height: 1px; }
+
+    /* Center Crosshair */
+    .center-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border: 1.5px solid rgba(255, 255, 255, 0.7);
+      border-radius: 50%;
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Flash Effect */
+    #flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease-out;
+      z-index: 40;
+    }
+
+    #flash.active {
+      opacity: 0.75;
+    }
+
+    /* Countdown Overlay */
+    #countdown {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 96px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.65);
+      pointer-events: none;
+      z-index: 35;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: calc(var(--safe-top) + 8px) 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent);
+      z-index: 20;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: #fff;
+    }
+
+    .top-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Presets Strip */
+    .presets-bar {
+      position: absolute;
+      top: calc(var(--safe-top) + 54px);
+      left: 0;
+      right: 0;
+      display: flex;
+      gap: 8px;
+      padding: 4px 14px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      z-index: 20;
+    }
+    .presets-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex: 0 0 auto;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(18, 18, 24, 0.58);
+      backdrop-filter: blur(10px);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .chip.active {
+      background: #fff;
+      color: #111;
+      border-color: #fff;
+    }
+
+    /* Bottom Controls */
+    .bottom-panel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 16px 18px calc(var(--safe-bottom) + 14px);
+      background: linear-gradient(to top, rgba(0,0,0,0.86) 65%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 20;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+    }
+
+    .slider-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      min-width: 58px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 4px;
+      margin: 0;
+    }
+
+    .slider-val {
+      font-size: 12px;
+      font-weight: 700;
+      min-width: 34px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mini-tools {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .tool-btn {
+      flex: 1;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .tool-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .shutter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 0;
+    }
+
+    .thumb-box {
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: rgba(255,255,255,0.08);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .shutter-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: transparent;
+      padding: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.08s;
+    }
+
+    .shutter-btn:active {
+      transform: scale(0.92);
+    }
+
+    .shutter-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    .flip-btn {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Error / HTTPS Banner */
+    #status-modal {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(11, 11, 14, 0.9);
+      z-index: 50;
+      text-align: center;
+    }
+
+    .modal-card {
+      max-width: 340px;
+      padding: 22px 20px;
+      border-radius: 20px;
+      background: #17171f;
+      border: 1px solid var(--border);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .modal-card p {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .primary-btn {
+      width: 100%;
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .hint-toast {
+      position: absolute;
+      top: calc(var(--safe-top) + 96px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.7);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: #fff;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s;
+      z-index: 25;
+      white-space: nowrap;
+    }
+
+    .hint-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <video id="video" autoplay playsinline muted></video>
+
+    <!-- Reference Overlay -->
+    <div id="overlay-wrap">
+      <img id="overlay-img" alt="참고 구도" />
+      <svg id="overlay-svg" viewBox="0 0 300 400" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <!-- 3x3 Grid -->
+    <div id="grid">
+      <div class="grid-line grid-v1"></div>
+      <div class="grid-line grid-v2"></div>
+      <div class="grid-line grid-h1"></div>
+      <div class="grid-line grid-h2"></div>
+      <div class="center-dot"></div>
+    </div>
+
+    <div id="flash"></div>
+    <div id="countdown"></div>
+    <div id="toast" class="hint-toast"></div>
+
+    <!-- Top Controls -->
+    <div class="top-bar">
+      <label class="pill-btn" for="ref-input">
+        <span>🖼️</span><span>참고 사진</span>
+      </label>
+      <input id="ref-input" type="file" accept="image/*" hidden />
+
+      <div class="top-group">
+        <button id="grid-btn" class="pill-btn active" type="button">격자</button>
+        <button id="timer-btn" class="pill-btn" type="button">⏱ 0s</button>
+      </div>
+    </div>
+
+    <!-- Built-in Pose / Composition Presets -->
+    <div class="presets-bar">
+      <button class="chip active" data-preset="none" type="button">가이드 없음</button>
+      <button class="chip" data-preset="fullbody" type="button">🧍 전신 비율</button>
+      <button class="chip" data-preset="portrait" type="button">☕ 상반신 카페샷</button>
+      <button class="chip" data-preset="food" type="button">🍽️ 음식 항공샷</button>
+      <button class="chip" data-preset="horizon" type="button">🌅 풍경 수평선</button>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="bottom-panel">
+      <div class="slider-row">
+        <span class="slider-label">투명도</span>
+        <input id="opacity-range" type="range" min="5" max="85" value="38" />
+        <span id="opacity-val" class="slider-val">38%</span>
+      </div>
+
+      <div class="mini-tools">
+        <button id="lock-btn" class="tool-btn" type="button">🔓 위치 이동</button>
+        <button id="mirror-btn" class="tool-btn" type="button">↔️ 좌우반전</button>
+        <button id="reset-btn" class="tool-btn" type="button">↺ 초기화</button>
+      </div>
+
+      <div class="shutter-row">
+        <div id="thumb-box" class="thumb-box" title="마지막 촬영 사진">없음</div>
+        <button id="shutter-btn" class="shutter-btn" type="button" aria-label="사진 찍기">
+          <div class="shutter-inner"></div>
+        </button>
+        <button id="flip-btn" class="flip-btn" type="button" aria-label="카메라 전환">🔄</button>
+      </div>
+    </div>
+
+    <!-- Camera Error Modal -->
+    <div id="status-modal">
+      <div class="modal-card">
+        <h2>카메라를 켤 수 없어요</h2>
+        <p id="status-msg">카메라 권한을 허용해 주세요. 안드로이드 크롬에서는 보안상 <b>https://</b> 주소에서 열어야 실시간 카메라가 작동합니다.</p>
+        <button id="retry-btn" class="primary-btn" type="button">다시 시도하기</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="capture-canvas" hidden></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const overlayWrap = document.getElementById("overlay-wrap");
+    const overlayImg = document.getElementById("overlay-img");
+    const overlaySvg = document.getElementById("overlay-svg");
+    const gridEl = document.getElementById("grid");
+    const gridBtn = document.getElementById("grid-btn");
+    const timerBtn = document.getElementById("timer-btn");
+    const refInput = document.getElementById("ref-input");
+    const opacityRange = document.getElementById("opacity-range");
+    const opacityVal = document.getElementById("opacity-val");
+    const lockBtn = document.getElementById("lock-btn");
+    const mirrorBtn = document.getElementById("mirror-btn");
+    const resetBtn = document.getElementById("reset-btn");
+    const shutterBtn = document.getElementById("shutter-btn");
+    const flipBtn = document.getElementById("flip-btn");
+    const thumbBox = document.getElementById("thumb-box");
+    const flashEl = document.getElementById("flash");
+    const countdownEl = document.getElementById("countdown");
+    const toastEl = document.getElementById("toast");
+    const statusModal = document.getElementById("status-modal");
+    const statusMsg = document.getElementById("status-msg");
+    const retryBtn = document.getElementById("retry-btn");
+    const canvas = document.getElementById("capture-canvas");
+
+    let stream = null;
+    let facingMode = "environment";
+    let timerSec = 0;
+    let locked = false;
+    let mirrored = false;
+    let tx = 0, ty = 0, scale = 1;
+    let lastPhotoUrl = null;
+
+    const PRESETS = {
+      none: "",
+      fullbody: `
+        <circle cx="150" cy="74" r="24" stroke="#ffffff" stroke-width="3" stroke-dasharray="6 4"/>
+        <path d="M114 118 C114 104 186 104 186 118 L194 215 L172 215 L168 355 L154 355 L150 235 L146 355 L132 355 L128 215 L106 215 Z" stroke="#ffffff" stroke-width="3" stroke-dasharray="6 4"/>
+        <line x1="60" y1="360" x2="240" y2="360" stroke="#ff5a79" stroke-width="2.5"/>
+      `,
+      portrait: `
+        <circle cx="150" cy="118" r="38" stroke="#ffffff" stroke-width="3" stroke-dasharray="6 4"/>
+        <path d="M72 275 C72 195 228 195 228 275" stroke="#ffffff" stroke-width="3" stroke-dasharray="6 4"/>
+        <line x1="90" y1="118" x2="210" y2="118" stroke="#ff5a79" stroke-width="1.5" stroke-dasharray="4 4"/>
+      `,
+      food: `
+        <circle cx="150" cy="200" r="95" stroke="#ffffff" stroke-width="3" stroke-dasharray="8 5"/>
+        <circle cx="150" cy="200" r="64" stroke="#ff5a79" stroke-width="2" stroke-dasharray="4 4"/>
+        <rect x="255" y="135" width="14" height="130" rx="7" stroke="#ffffff" stroke-width="2.5"/>
+      `,
+      horizon: `
+        <line x1="0" y1="266" x2="300" y2="266" stroke="#ff5a79" stroke-width="3"/>
+        <line x1="0" y1="133" x2="300" y2="133" stroke="#ffffff" stroke-width="2" stroke-dasharray="6 6"/>
+        <circle cx="200" cy="133" r="14" stroke="#ffffff" stroke-width="2.5"/>
+      `
+    };
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+    }
+
+    async function startCamera() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+      }
+      statusModal.style.display = "none";
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.classList.toggle("mirrored", facingMode === "user");
+      } catch (err) {
+        statusModal.style.display = "flex";
+        if (!window.isSecureContext) {
+          statusMsg.innerHTML = "안드로이드/iOS 브라우저는 보안상 <b>https://</b> 주소에서 열어야 카메라를 켤 수 있어요.<br><br>GitHub Pages 등에 올리면 바로 작동합니다!";
+        } else {
+          statusMsg.textContent = "카메라 권한을 허용해 주세요 (" + (err.name || "오류") + ")";
+        }
+      }
+    }
+
+    function applyOverlayTransform() {
+      const mx = mirrored ? -1 : 1;
+      const t = `translate(-50%, -50%) translate(${tx}px, ${ty}px) scale(${scale * mx}, ${scale})`;
+      overlayImg.style.transform = t;
+      overlaySvg.style.transform = t;
+    }
+
+    function applyOpacity() {
+      const v = Number(opacityRange.value) / 100;
+      overlayImg.style.opacity = v;
+      overlaySvg.style.opacity = Math.min(v + 0.18, 0.95);
+      opacityVal.textContent = opacityRange.value + "%";
+    }
+
+    // Reference image upload
+    refInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      overlayImg.src = url;
+      overlayImg.style.display = "block";
+      overlaySvg.style.display = "none";
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      tx = 0; ty = 0; scale = 1;
+      applyOverlayTransform();
+      showToast("손가락으로 옮기거나 확대해 맞추세요");
+    });
+
+    // Presets
+    document.querySelectorAll(".chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        btn.classList.add("active");
+        const key = btn.dataset.preset;
+        if (key === "none") {
+          overlayImg.style.display = "none";
+          overlaySvg.style.display = "none";
+        } else {
+          overlayImg.style.display = "none";
+          overlaySvg.innerHTML = PRESETS[key];
+          overlaySvg.style.display = "block";
+          tx = 0; ty = 0; scale = 1;
+          applyOverlayTransform();
+          showToast(btn.textContent + " 가이드 적용");
+        }
+      });
+    });
+
+    // Drag & Pinch to adjust overlay
+    const pointers = new Map();
+    let startDist = 0, startScale = 1, lastCenter = null;
+
+    overlayWrap.addEventListener("pointerdown", (e) => {
+      if (locked) return;
+      overlayWrap.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        lastCenter = { x: e.clientX, y: e.clientY };
+      } else if (pointers.size === 2) {
+        const pts = [...pointers.values()];
+        startDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        startScale = scale;
+        lastCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      }
+    });
+
+    overlayWrap.addEventListener("pointermove", (e) => {
+      if (locked || !pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1 && lastCenter) {
+        tx += e.clientX - lastCenter.x;
+        ty += e.clientY - lastCenter.y;
+        lastCenter = { x: e.clientX, y: e.clientY };
+        applyOverlayTransform();
+      } else if (pointers.size === 2) {
+        const pts = [...pointers.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (startDist > 0) {
+          scale = Math.max(0.3, Math.min(3.5, startScale * (dist / startDist)));
+        }
+        const center = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (lastCenter) {
+          tx += center.x - lastCenter.x;
+          ty += center.y - lastCenter.y;
+        }
+        lastCenter = center;
+        applyOverlayTransform();
+      }
+    });
+
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size === 1) {
+        const pt = [...pointers.values()][0];
+        lastCenter = { x: pt.x, y: pt.y };
+      } else {
+        lastCenter = null;
+      }
+    };
+    overlayWrap.addEventListener("pointerup", endPointer);
+    overlayWrap.addEventListener("pointercancel", endPointer);
+
+    // Controls
+    opacityRange.addEventListener("input", applyOpacity);
+
+    gridBtn.addEventListener("click", () => {
+      gridEl.classList.toggle("hidden");
+      gridBtn.classList.toggle("active", !gridEl.classList.contains("hidden"));
+    });
+
+    const timerCycle = [0, 3, 5];
+    timerBtn.addEventListener("click", () => {
+      const idx = (timerCycle.indexOf(timerSec) + 1) % timerCycle.length;
+      timerSec = timerCycle[idx];
+      timerBtn.textContent = "⏱ " + timerSec + "s";
+      timerBtn.classList.toggle("active", timerSec > 0);
+    });
+
+    lockBtn.addEventListener("click", () => {
+      locked = !locked;
+      overlayWrap.classList.toggle("locked", locked);
+      lockBtn.classList.toggle("active", locked);
+      lockBtn.textContent = locked ? "🔒 위치 고정됨" : "🔓 위치 이동";
+    });
+
+    mirrorBtn.addEventListener("click", () => {
+      mirrored = !mirrored;
+      mirrorBtn.classList.toggle("active", mirrored);
+      applyOverlayTransform();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      tx = 0; ty = 0; scale = 1; mirrored = false;
+      mirrorBtn.classList.remove("active");
+      applyOverlayTransform();
+      showToast("위치 초기화");
+    });
+
+    flipBtn.addEventListener("click", () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+
+    function takePhotoNow() {
+      if (!video.videoWidth) {
+        showToast("카메라가 아직 준비되지 않았어요");
+        return;
+      }
+      flashEl.classList.add("active");
+      setTimeout(() => flashEl.classList.remove("active"), 130);
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (facingMode === "user") {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
+        lastPhotoUrl = URL.createObjectURL(blob);
+        thumbBox.innerHTML = `<img src="${lastPhotoUrl}" alt="촬영된 사진" />`;
+
+        const a = document.createElement("a");
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        const name = `posecam_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
+        a.href = lastPhotoUrl;
+        a.download = name;
+        a.click();
+        showToast("사진 저장됨!");
+      }, "image/jpeg", 0.94);
+    }
+
+    shutterBtn.addEventListener("click", () => {
+      if (timerSec === 0) {
+        takePhotoNow();
+        return;
+      }
+      let left = timerSec;
+      countdownEl.textContent = left;
+      countdownEl.style.display = "flex";
+      const iv = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(iv);
+          countdownEl.style.display = "none";
+          takePhotoNow();
+        } else {
+          countdownEl.textContent = left;
+        }
+      }, 1000);
+    });
+
+    thumbBox.addEventListener("click", () => {
+      if (lastPhotoUrl) window.open(lastPhotoUrl, "_blank");
+    });
+
+    retryBtn.addEventListener("click", startCamera);
+
+    applyOpacity();
+    applyOverlayTransform();
+    startCamera();
+  </script>
+</body>
+</html>
