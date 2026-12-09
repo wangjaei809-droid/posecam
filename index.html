@@ -835,6 +835,13 @@
     applyOpacity();
     applyOverlayTransform();
     startCamera();
+
+    // 홈 화면 앱(standalone) + 오프라인용 서비스 워커
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
